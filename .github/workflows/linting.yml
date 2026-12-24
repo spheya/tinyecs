@@ -1,0 +1,46 @@
+name: Linting
+
+on:
+  pull_request:
+    paths:
+    - '**/*.cpp'
+    - '**/*.hpp'
+    - '**/*.h'
+
+jobs:
+  clang-format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup clang-format
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget lsb-release software-properties-common gnupg
+          wget https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 21
+          sudo apt-get install -y clang-format-21
+      - name: Run clang-format
+        run: |
+          result=0
+          for file in $(git diff --name-only origin/${{ github.base_ref }}...HEAD -- '*.cpp'); do
+            if ! clang-format-21 --dry-run --Werror "$file"; then
+              result=1
+            fi
+          done
+          exit $result
+
+  clang-tidy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install Dependencies
+        run: |
+          sudo apt update
+          sudo apt install libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libwayland-dev libxkbcommon-dev ninja-build clang-tidy
+      - name: CMake Configure
+        run: cmake -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DTINYECS_BUILD_SAMPLES=ON -DTINYECS_BUILD_TESTS=ON -B build -G Ninja
+      - name: Run clang-tidy
+        run: git ls-files -z 'code/tinyecs/include/**/*.hpp' | xargs -r -0 clang-tidy -p build
